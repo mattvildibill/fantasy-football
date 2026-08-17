@@ -1196,7 +1196,7 @@ function scoutError(e) {
   if (e instanceof Anthropic.PermissionDeniedError) return "That key isn't allowed to use this model. Check the key's workspace permissions at console.anthropic.com.";
   if (e instanceof Anthropic.RateLimitError) return "Rate limited by the API. Wait a moment and ask again.";
   if (e instanceof Anthropic.APIConnectionError) return "Couldn't reach the API — looks like a network problem. Check your connection and retry.";
-  if (e instanceof Anthropic.APIStatusError) return `The API returned an error (${e.status}): ${e.message}`;
+  if (e instanceof Anthropic.APIError) return `The API returned an error${e.status ? ` (${e.status})` : ""}: ${e.message}`;
   return `Couldn't reach the analyst: ${e.message}`;
 }
 
