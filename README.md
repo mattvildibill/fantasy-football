@@ -74,3 +74,5 @@ npm run preview  # serve the production build
 official Pages actions. `vite.config.js` sets `base: "./"` so every asset is referenced
 relatively — the build works at the `/fantasy-football/` subpath without the repo name being
 hardcoded anywhere, and would keep working if the repo were ever renamed.
+
+<!-- Retrigger: GitHub Pages source was just set to "GitHub Actions" — this commit re-runs the deploy so the site actually goes live. -->
