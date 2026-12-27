@@ -11,19 +11,19 @@
       lets it through, until exactly one arrangement of pips is left. Then free any rule that isn't needed
    5. test-solve it the way a person does. A calm board must have an obvious first move, a
       rough one must not, and every level has a band for how many "what if?" steps a solver may need
-   6. make several drafts and keep the best: varied rules, few giveaways, a tidy shape,
-      and totals that pin down particular containers */
+   6. turn down slogs, pushovers, stringy shapes and mere matching, then keep the best of several
+      drafts: varied rules, few giveaways, a tidy shape, and totals that pin down particular containers */
 const Cargo = (() => {
   const LEVELS = {
-    calm:   { n: [4, 6],   w: 5, h: 4, size: [1, 4], grade: [0, 2],  loose: .25, same: .34, lone: .34 },
-    choppy: { n: [7, 8],   w: 5, h: 5, size: [1, 5], grade: [1, 10], loose: .5, same: .4, lone: .25 },
-    rough:  { n: [11, 15], w: 7, h: 7, size: [2, 4], grade: [3, 30], loose: .45, same: .55, lone: .3 }
+    calm:   { n: [4, 6],   w: 5, h: 5, size: [1, 4], grade: [0, 0], doubles: 2, draws: 1, loose: .25, same: .34, lone: .34 },
+    choppy: { n: [7, 8],   w: 5, h: 5, size: [1, 5], grade: [0, 2], doubles: 3, draws: 1, loose: .5, same: .4, lone: .25 },
+    rough:  { n: [11, 15], w: 7, h: 7, size: [2, 4], grade: [1, 7], doubles: 4, draws: 3, loose: .45, same: .55, lone: .3 }
   };
 
   /* what a day leans towards, as changes to its level's settings */
   const LEANS = {
     mixed: {}, sums: { same: .15, spread: .3, loose: .3 }, twins: { same: .7, spread: .3 },
-    spread: { same: .3, spread: .85 }, roomy: { same: .4, spread: .4, loose: .8 }
+    spread: { same: .3, spread: .85, swap: 'diff' }, roomy: { same: .4, spread: .4, loose: .8, swap: 'loose' }
   };
 
   function rng(str) {
@@ -231,12 +231,20 @@ const Cargo = (() => {
 
   const lones = holds => holds.filter(g => g.cells.length === 1 && g.rule.t === 'sum').length;
 
+  /* Few stray arms, some solid middle, not too long and thin. */
+  function tidy({ cells, nb }, W) {
+    const at = new Set(cells), xs = cells.map(c => c % W), ys = cells.map(c => Math.floor(c / W)), span = a => Math.max(...a) - Math.min(...a);
+    return sum(cells.map(c => { const k = nb(c).filter(x => at.has(x)).length; return k === 1 ? -1 : k === 4 ? .15 : 0; })) - Math.abs(span(xs) - span(ys)) * .3;
+  }
+
   function attempt(R, L) {
-    const deck = (R() < .5 ? mirror : grow)(R, L, R.int(...L.n)); if (!deck) return null;
-    if (deck.cells.filter(c => !joined(deck.cells.filter(x => x !== c), deck.nb)).length > 5) return null; // too stringy
+    const draw = R() < .5 ? mirror : grow, decks = Array.from({ length: L.draws }, () => draw(R, L, R.int(...L.n))).filter(Boolean);
+    const deck = decks.sort((a, b) => tidy(b, L.w) - tidy(a, L.w))[0]; if (!deck) return null;
+    if (deck.cells.filter(c => !joined(deck.cells.filter(x => x !== c), deck.nb)).length > deck.cells.length / 4) return null; // too stringy
     const groups = split(R, L, deck.cells, deck.nb);
     const kinds = groups.map(g => g.length < 2 ? null : g.length <= 5 && R() < L.same ? 'same' : g.length > 2 && R() < (L.spread ?? .4) ? 'diff' : null);
     const val = load(R, deck.pairs, groups, kinds); if (!val) return null;
+    if (deck.pairs.filter(([a, b]) => val[a] === val[b]).length > L.doubles) return null;
     const holds = groups.map((g, i) => {
       const s = sum(g.map(c => val[c]));
       let rule;
@@ -275,6 +283,15 @@ const Cargo = (() => {
       const z = solve(p, val, 2500);
       if (z.found || z.capped) g.rule = was; else last = z;
     }
+    /* let the day's emphasis show: swap a few exact totals for its kind of rule, where one answer survives */
+    let swaps = L.n[1] > 8 ? 3 : 1;
+    if (L.swap) for (const g of R.shuffle(holds)) {
+      const v = g.cells.map(c => val[c]), n = sum(v), was = g.rule;
+      if (!swaps || was.t !== 'sum' || v.length < 2 || L.swap === 'diff' && new Set(v).size < v.length) continue;
+      g.rule = L.swap === 'diff' ? { t: 'diff' } : n <= 3 * v.length ? { t: 'under', n: n + 1 } : { t: 'over', n: n - 1 };
+      const z = solve(p, val, 2500);
+      if (z.found || z.capped) g.rule = was; else { last = z; swaps--; }
+    }
     /* one square with one possible value may as well say so */
     for (const g of holds) if (g.cells.length === 1 && (g.rule.t === 'under' || g.rule.t === 'over')) {
       const can = [0, 1, 2, 3, 4, 5, 6].filter(v => met(g.rule, [v]));
@@ -307,34 +324,46 @@ const Cargo = (() => {
     return !s.size;
   }
 
-  /* Grade a puzzle by solving it as a person would: rule out whatever can't fit, and only when that runs dry
-     ask "what if this tile went here?". The grade is how many of those what-ifs it takes; 99 means one inside another. */
+  /* Grade a puzzle by solving it as a person would: rule out what can't fit hold by hold, and count dots across
+     holds ("those three sixes are all spoken for"). When that runs dry, ask "what if this square were a 4?".
+     The grade is how many of those questions it takes; 99 means one inside another. */
   function grade(p, max = 40) {
     const inside = new Set(p.cells), where = {}; p.holds.forEach((g, i) => g.cells.forEach(c => where[c] = i));
     let opts = [];
     for (const a of p.cells) for (const b of [a % p.w < p.w - 1 ? a + 1 : -1, a + p.w]) if (inside.has(b)) p.tiles.forEach(([x, y], t) => { opts.push([a, b, x, y, t]); if (x !== y) opts.push([a, b, y, x, t]); });
-    const spot = o => o[0] + ',' + o[1], clash = (o, q) => o[0] === q[0] || o[0] === q[1] || o[1] === q[0] || o[1] === q[1];
+    const spot = o => o[0] * 100 + o[1], ends = k => [Math.floor(k / 100), k % 100], clash = (o, q) => o[0] === q[0] || o[0] === q[1] || o[1] === q[0] || o[1] === q[1];
     const total = Array(7).fill(0); p.tiles.flat().forEach(v => total[v]++);
+    const values = C => { const d = {}; for (const c of p.cells) d[c] = new Set(); for (const [a, b, x, y] of C) { d[a].add(x); d[b].add(y); } return d; };
 
     function narrow(C) {                              // returns the options left, or null if nothing can work
+      const most = p.holds.map(() => [...total]), least = p.holds.map(() => Array(7).fill(0)); // how many of each dot a hold may take
       for (;;) {
-        const n = C.length, dom = {}, byTile = p.tiles.map(() => 0);
-        for (const c of p.cells) dom[c] = new Set();
-        for (const [a, b, x, y, t] of C) { dom[a].add(x); dom[b].add(y); byTile[t]++; }
-        if (byTile.includes(0) || p.cells.some(c => !dom[c].size)) return null;
-        const fixed = p.cells.filter(c => dom[c].size === 1);
-        for (const g of p.holds) {
-          const ok = g.cells.map(() => new Set()), stock = [...total], v = [];
-          for (const c of fixed) if (!g.cells.includes(c)) stock[[...dom[c]][0]]--;
-          if (stock.some(x => x < 0)) return null;
-          const go = i => {
-            if (i === g.cells.length) { if (met(g.rule, v)) v.forEach((x, j) => ok[j].add(x)); return; }
-            for (const x of dom[g.cells[i]]) if (stock[x] > 0 && !(g.rule.t === 'same' && i && x !== v[0])) { stock[x]--; v[i] = x; go(i + 1); stock[x]++; }
-            v.length = i;
-          };
-          go(0);
-          if (ok.some(o => !o.size)) return null;
-          g.cells.forEach((c, j) => dom[c] = ok[j]);
+        const n = C.length, dom = values(C);
+        if (new Set(C.map(o => o[4])).size < p.tiles.length || p.cells.some(c => !dom[c].size)) return null;
+        for (let news = true; news;) {
+          news = false; const lo = [], hi = [];
+          p.holds.forEach((g, i) => {
+            const k = g.cells.length, ok = g.cells.map(() => new Set()), v = [], cnt = Array(7).fill(0), mn = Array(7).fill(99), mx = Array(7).fill(0);
+            const go = j => {
+              if (j === k) {
+                if (!met(g.rule, v) || cnt.some((x, q) => x < least[i][q])) return;
+                v.forEach((x, m) => ok[m].add(x)); cnt.forEach((x, q) => { mn[q] = Math.min(mn[q], x); mx[q] = Math.max(mx[q], x); }); return;
+              }
+              for (const x of dom[g.cells[j]]) if (cnt[x] < most[i][x] && !(g.rule.t === 'same' && j && x !== v[0])) { cnt[x]++; v[j] = x; go(j + 1); cnt[x]--; }
+              v.length = j;
+            };
+            go(0); lo.push(mn); hi.push(mx);
+            g.cells.forEach((c, j) => { if (ok[j].size < dom[c].size) { dom[c] = ok[j]; news = true; } });
+          });
+          if (p.cells.some(c => !dom[c].size)) return null;
+          for (let q = 0; q < 7; q++) {
+            const few = sum(lo.map(m => m[q])), many = sum(hi.map(m => m[q])); if (few > total[q] || many < total[q]) return null;
+            p.holds.forEach((_, i) => {
+              const up = total[q] - (few - lo[i][q]), down = total[q] - (many - hi[i][q]);
+              if (up < hi[i][q]) { most[i][q] = up; news = true; }
+              if (down > lo[i][q]) { least[i][q] = down; news = true; }
+            });
+          }
         }
         C = C.filter(([a, b, x, y]) => {
           if (!dom[a].has(x) || !dom[b].has(y)) return false;
@@ -343,29 +372,36 @@ const Cargo = (() => {
           return g.cells.length === 2 ? met(g.rule, [x, y]) : g.rule.t === 'same' ? x === y : g.rule.t === 'diff' ? x !== y : true;
         });
         const spots = {}, homes = {};
-        for (const o of C) { (spots[o[0]] ??= new Set()).add(spot(o)); (spots[o[1]] ??= new Set()).add(spot(o)); (homes[o[4]] ??= new Set()).add(spot(o)); }
+        for (const o of C) { const k = spot(o); (spots[o[0]] ??= new Set()).add(k); (spots[o[1]] ??= new Set()).add(k); (homes[o[4]] ??= new Set()).add(k); }
         for (const c of p.cells) {
           if (!spots[c]) return null;
           if (spots[c].size > 1) continue;
-          const k = [...spots[c]][0], q = k.split(',').map(Number);
+          const [k] = spots[c], q = ends(k);
           C = C.filter(o => spot(o) === k || !clash(o, q));
           const ts = new Set(C.filter(o => spot(o) === k).map(o => o[4]));
           if (!ts.size) return null;
           if (ts.size === 1) C = C.filter(o => !ts.has(o[4]) || spot(o) === k);
         }
-        for (const t in homes) if (homes[t].size === 1) { const q = [...homes[t]][0].split(',').map(Number); C = C.filter(o => o[4] === +t || !clash(o, q)); }
+        for (const t in homes) if (homes[t].size === 1) { const q = ends([...homes[t]][0]); C = C.filter(o => o[4] === +t || !clash(o, q)); }
         if (C.length === n) return C;
       }
     }
-    const settled = C => { const d = {}; for (const [a, b, x, y] of C) { (d[a] ??= new Set()).add(x); (d[b] ??= new Set()).add(y); } return p.cells.every(c => d[c]?.size === 1); };
     let C = narrow(opts), asked = 0;
-    while (C && !settled(C)) {
+    while (C) {
+      const d = values(C), open = p.cells.filter(c => d[c].size > 1).sort((a, b) => d[a].size - d[b].size);
+      if (!open.length) return asked;
       if (asked >= max) return asked;
-      const dead = C.find(o => !narrow(C.filter(q => q === o || (q[4] !== o[4] && !clash(q, o)))));
-      if (!dead) return 99;
-      C = narrow(C.filter(o => o !== dead)); asked++;
+      let next = null;
+      for (const c of open) {
+        const g = p.holds[where[c]], twins = g.rule.t === 'same' ? g.cells : [c]; if (next || twins.find(x => d[x].size > 1) !== c) continue;
+        const says = (o, v) => (!twins.includes(o[0]) || o[2] === v) && (!twins.includes(o[1]) || o[3] === v);
+        const v = [...d[c]].find(v => !narrow(C.filter(o => says(o, v))));
+        if (v !== undefined) next = narrow(C.filter(o => !(twins.includes(o[0]) && o[2] === v) && !(twins.includes(o[1]) && o[3] === v)));
+      }
+      if (!next) return 99;
+      C = next; asked++;
     }
-    return C ? asked : 99;
+    return 99;
   }
 
   /* Openings: squares that, judged only by their own hold and their neighbours', can take just one container one way round. */
@@ -391,8 +427,20 @@ const Cargo = (() => {
   /* Share of squares with a partner across the deck's middle: 1 is a perfect mirror. */
   const poise = p => { const s = new Set(p.cells); return p.cells.filter(c => s.has(c - c % p.w + p.w - 1 - c % p.w)).length / p.cells.length; };
 
+  /* Containers lying wholly inside one hold: too many and the board is only a matching exercise. */
+  const nested = p => { const at = {}; p.holds.forEach((g, i) => g.cells.forEach(c => at[c] = i)); return p.answer.filter(([a, b]) => at[a] === at[b]).length; };
+
+  /* The same board turned on its side. */
+  function turned(p) {
+    const t = c => c % p.w * p.h + Math.floor(c / p.w), all = a => a.map(t).sort((x, y) => x - y);
+    return { ...p, w: p.h, h: p.w, cells: all(p.cells), holds: p.holds.map(g => ({ ...g, cells: all(g.cells) })), answer: p.answer.map(([a, b, k]) => [t(a), t(b), k]) };
+  }
+
+  /* "Less than 1" and "more than 11" in two squares are exact totals in disguise, so say so. */
+  const plain = p => ({ ...p, holds: p.holds.map(g => ({ ...g, rule: g.rule.t === 'under' && g.rule.n === 1 ? { t: 'sum', n: 0 } : g.rule.t === 'over' && g.rule.n === g.cells.length * 6 - 1 ? { t: 'sum', n: g.rule.n + 1 } : g.rule })) });
+
   function make(seed, level) {
-    const day = rng('day/' + level + '/' + seed), lean = day.pick(Object.keys(LEANS)), many = day.int(...LEVELS[level].n), keep = level === 'rough' ? 1 : 4;
+    const day = rng('day/' + level + '/' + seed), lean = day.pick(Object.keys(LEANS)), many = day.int(...LEVELS[level].n), keep = level === 'rough' ? 1 : 4, open = level === 'calm' || level === 'choppy' && day() < .4;
     /* the day's size is settled first (big boards fail more often, so leaving it to chance would favour small ones) */
     const any = { ...LEVELS[level], ...LEANS[lean] }, L = { ...any, n: [many, many] };
     let best = null, kept = 0;
@@ -401,18 +449,21 @@ const Cargo = (() => {
       const p = attempt(rng('cargo/' + level + '/' + seed + '/' + i), i < 2500 ? L : any); if (!p) continue;
       const lone = lones(p.holds), same = sum(p.holds.map(g => g.rule.t === 'same' ? g.cells.length : 0));
       if (lone > p.holds.length * L.lone || same > p.cells.length * .6) continue;
-      const start = openers(p); if (level === 'calm' ? !start : level === 'rough' && start) continue;
+      if (level !== 'rough' && nested(p) > p.tiles.length / 2) continue;
+      const zero = p.holds.filter(g => g.rule.t === 'sum' && !g.rule.n); if (zero.length > 1 || zero[0]?.cells.length > 3) continue;
+      if (sum(p.holds.map(g => g.rule.t === 'free' ? g.cells.length : 0)) > p.tiles.length / 2) continue;
+      const start = openers(p); if (open ? !start : level === 'rough' && start) continue;
       p.grade = grade(p, L.grade[1] + 1);
       if (p.grade < L.grade[0] || p.grade > L.grade[1]) continue;
-      const score = 2 * new Set(p.holds.map(g => g.rule.t)).size - lone * 2 + poise(p) * 3 + tight(p) - Math.abs(p.w - p.h) * .5
+      const score = 2 * new Set(p.holds.map(g => g.rule.t)).size - lone * 2 + poise(p) * (level === 'calm' ? 1 : 3) + tight(p) - Math.abs(p.w - p.h) * .5 + (level === 'choppy' ? p.grade : 0)
         + (lean === 'spread' ? 2 * p.holds.filter(g => g.rule.t === 'diff').length : lean === 'roomy' ? p.holds.filter(g => g.rule.t === 'free').length : 0);
       p.lean = lean;
       if (!kept || score > best.score) best = { ...p, score };
       if (++kept >= keep) break;
     }
-    return best;
+    return best && plain(day() < .5 ? turned(best) : best);
   }
 
-  return { make, solve, grade, openers, met, rng, LEVELS };
+  return { make, solve, grade, openers, plain, met, rng, LEVELS };
 })();
 if (typeof module !== 'undefined') module.exports = Cargo;

@@ -21,7 +21,7 @@ taken from anywhere else.
 - **Cargo** (`cargo.js`): a seeded generator works through the steps a person would. It picks an emphasis for the day, draws a
   board (often symmetrical), divides it into areas (`holds` in the code), labels them loosely, then hunts for a second answer and
   tightens rules until only one arrangement of dots is left. Each draft is then test-solved: an easy board must have an obvious
-  first move, a hard one must not, and each level has a band for how many "what if?" steps it may need. The best draft wins.
+  first move, a hard one must not, and each level has a band for how many "what if?" steps it may need, counting dots across areas as people do. The best draft wins.
   `cargo-bank.json` is a baked copy of the first 366 days and 100 practice boards, at each level.
 - **Crews** (`crews.js`): 70 boards written by hand. After day 70 (28 February 2027) they repeat, so add more by appending to the list.
 
