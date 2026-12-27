@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slack Tide</title>
+<meta name="claude:search" content="Slack Tide is a daily puzzle site with a plain, quiet look. Three games renew at midnight: Signal, guess a five-letter word in six tries; Cargo, a domino logic puzzle at easy, medium and hard; and Crews, sort sixteen words into four groups of four. It has earlier days, practice, hints, a strict mode, streaks and statistics, and is made for phones.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1b1e21" media="(prefers-color-scheme:dark)">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <a id="brand" href="#" aria-label="Slack Tide, home">Slack Tide</a>
+  <nav><a href="#earlier">Earlier days</a><a href="#stats">Stats</a><claude-share></claude-share></nav>
+</header>
+<main id="main"><p class="wait">Loading</p></main>
+<div id="say" class="sr" role="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="help" aria-label="How to play" closedby="any"><div id="helpbody"></div><button id="helpclose" class="btn solid">Got it</button></dialog>
+<script src="cargo.js"></script>
+<script src="words.js"></script>
+<script src="crews.js"></script>
+<script src="app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+</body>
+</html>
