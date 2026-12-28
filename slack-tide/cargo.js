@@ -444,9 +444,9 @@ const Cargo = (() => {
     /* the day's size is settled first (big boards fail more often, so leaving it to chance would favour small ones) */
     const any = { ...LEVELS[level], ...LEANS[lean] }, L = { ...any, n: [many, many] };
     let best = null, kept = 0;
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < 60000 && !(kept && i >= 9000); i++) {
       /* a fresh stream per attempt: one long stream per day can run into another day's and repeat its board */
-      const p = attempt(rng('cargo/' + level + '/' + seed + '/' + i), i < 2500 ? L : any); if (!p) continue;
+      const p = attempt(rng('cargo/' + level + '/' + seed + '/' + i), i < 2500 ? L : i < 9000 ? any : LEVELS[level]); if (!p) continue;
       const lone = lones(p.holds), same = sum(p.holds.map(g => g.rule.t === 'same' ? g.cells.length : 0));
       if (lone > p.holds.length * L.lone || same > p.cells.length * .6) continue;
       if (level !== 'rough' && nested(p) > p.tiles.length / 2) continue;
@@ -460,7 +460,7 @@ const Cargo = (() => {
       p.lean = lean;
       if (!kept || score > best.score) best = { ...p, score };
       if (++kept >= keep) break;
-    }
+    }                                                 // (a hard-to-please day drops its size, then its emphasis)
     return best && plain(day() < .5 ? turned(best) : best);
   }
 
