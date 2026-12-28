@@ -23,7 +23,7 @@ taken from anywhere else.
   tightens rules until only one arrangement of dots is left. Each draft is then test-solved: an easy board must have an obvious
   first move, a hard one must not, and each level has a band for how many "what if?" steps it may need, counting dots across areas as people do. The best draft wins.
   `cargo-bank.json` is a baked copy of the first 366 days and 100 practice boards, at each level.
-- **Crews** (`crews.js`): 70 boards written by hand. After day 70 (28 February 2027) they repeat, so add more by appending to the list.
+- **Crews** (`crews.js`): 366 boards written by hand, one a day through 21 December 2027. After that they repeat, so add more by appending to the list (never reorder it: that would change past days).
 
 Day 1 is 21 December 2026, and a new day starts at midnight on the device's clock.
 

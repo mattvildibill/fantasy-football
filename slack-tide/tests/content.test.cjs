@@ -9,4 +9,5 @@ Crews.forEach((b, i) => {
 const ans = W.ANSWERS.flat(), g = new Set(W.GUESSES);
 assert.equal(new Set(ans).size, ans.length); ans.forEach(w => assert(/^[a-z]{5}$/.test(w) && !g.has(w), w));
 assert.deepEqual([...W.DECK].sort(), [...ans].sort(), 'the daily order holds every answer once');
+const sets = Crews.flatMap(b => b.map(c => [...c.w].sort().join())); assert.equal(new Set(sets).size, sets.length, 'a group appears twice');
 console.log(Crews.length, 'boards,', ans.length, 'answers,', g.size, 'extra guesses: all good');
